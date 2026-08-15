@@ -1,45 +1,31 @@
-const USER_MINUTES=30;
+let originAddress="Rua Salvador Simões, 1213, São Paulo, SP, Brasil";
+let destinationAddress="Av. Juscelino Kubitschek, 1400, São Paulo, SP, Brasil";
 const WEATHER_URL="https://api.open-meteo.com/v1/forecast";
 const GEOCODE_URL="https://geocoding-api.open-meteo.com/v1/search";
-const NOMINATIM_URL="https://nominatim.openstreetmap.org/search";
 const ROUTE_URL="https://router.project-osrm.org/route/v1/driving/";
 let map, routeLayer, markers=[], routePoints=[], forecasts=[];
 
 const $=id=>document.getElementById(id);
 const toast=msg=>{const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2300)};
 
-function routeAddresses(){
-  return {origin:$("origin").value.trim(),destination:$("destination").value.trim()};
-}
-
-function restoreAddresses(){
-  try{
-    const saved=JSON.parse(localStorage.getItem("chuva-no-pedal-addresses"));
-    if(saved?.origin) $("origin").value=saved.origin;
-    if(saved?.destination) $("destination").value=saved.destination;
-  }catch(_){/* mantém os valores padrão */}
-}
-
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));}
 
 async function geocode(address){
-  const query=address.includes("Brasil")?address:address+", Brasil";
-  const nominatimUrl=NOMINATIM_URL+"?format=jsonv2&limit=1&addressdetails=1&countrycodes=br&accept-language=pt-BR&q="+encodeURIComponent(query);
-  try{
-    const r=await fetch(nominatimUrl,{headers:{"Accept-Language":"pt-BR"}});
-    if(r.ok){
+  const queries=[address,address.replace("São Paulo, SP, Brasil","São Paulo, SP"),address.replace("Av. Juscelino Kubitschek","Av. Presidente Juscelino Kubitschek")];
+  for(const q of queries){
+    try{
+      const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=br&addressdetails=1&q="+encodeURIComponent(q);
+      const r=await fetch(url,{headers:{"Accept":"application/json"}});
+      if(!r.ok) continue;
       const results=await r.json();
-      if(results?.length) return {lat:+results[0].lat,lon:+results[0].lon,name:results[0].display_name};
-    }
-  }catch(_){/* tenta o serviço alternativo abaixo */}
-
-  const fallbackUrl=GEOCODE_URL+"?name="+encodeURIComponent(address)+"&count=5&language=pt&format=json&countryCode=BR";
-  const fallback=await fetch(fallbackUrl);
-  if(!fallback.ok) throw new Error("Não foi possível consultar o endereço.");
-  const data=await fallback.json();
-  if(!data.results?.length) throw new Error("Endereço não encontrado. Informe rua, número, cidade e estado.");
-  const result=data.results[0];
-  return {lat:+result.latitude,lon:+result.longitude,name:result.name};
+      if(results?.length){
+        const num=(q.match(/\b(\d{3,5})\b/)||[])[1];
+        const exact=results.find(x=>num && String(x.address?.house_number||"")===num)||results[0];
+        return {lat:+exact.lat,lon:+exact.lon,name:exact.display_name};
+      }
+    }catch(e){console.warn("Falha ao localizar",q,e)}
+  }
+  throw new Error("Não consegui localizar um dos endereços. Confira o endereço e tente novamente.");
 }
 
 async function getRoute(a,b){
@@ -47,6 +33,14 @@ async function getRoute(a,b){
   const r=await fetch(url); if(!r.ok) throw new Error("Falha ao calcular rota");
   const j=await r.json(); if(j.code!=="Ok"||!j.routes?.[0]) throw new Error("Não foi possível encontrar uma rota de bicicleta.");
   return j.routes[0];
+}
+
+function getTripMinutes(){const v=parseInt($("tripDuration").value,10);return Number.isFinite(v)&&v>0?v:30;}
+function updateRouteUI(){ $("duration").textContent=getTripMinutes()+" min"; }
+function updateAddressUI(){
+  const points=document.querySelectorAll(".route-point");
+  points[0].querySelector("strong").textContent=originAddress.split(", São Paulo")[0];
+  points[1].querySelector("strong").textContent=destinationAddress.split(", São Paulo")[0];
 }
 
 function sampleLine(coords,n=7){
@@ -58,19 +52,17 @@ async function getWeather(points,departure){
   const lons=points.map(p=>p[0]).join(",");
   const url=WEATHER_URL+"?latitude="+lats+"&longitude="+lons+
     "&hourly=precipitation_probability,precipitation,rain,showers,weather_code,temperature_2m,wind_speed_10m"+
-    "&forecast_days=16&timezone=America%2FSao_Paulo";
+    "&forecast_days=2&timezone=America%2FSao_Paulo";
   const r=await fetch(url); if(!r.ok) throw new Error("Falha na previsão meteorológica");
   const raw=await r.json();
   const arr=Array.isArray(raw)?raw:[raw];
-  const [date,time]=departure.split("T");
-  const [year,month,day]=date.split("-").map(Number);
-  const [hh,mm]=time.split(":").map(Number);
-  const dep=new Date(year,month-1,day,hh,mm,0,0);
+  const dep=new Date(); const [hh,mm]=departure.split(":").map(Number);
+  dep.setHours(hh,mm,0,0);
   const result=[];
   for(let i=0;i<points.length;i++){
     const w=arr[i];
     let best=0,bestDiff=Infinity;
-    w.hourly.time.forEach((t,k)=>{const d=Math.abs(new Date(t).getTime()-dep.getTime()-((USER_MINUTES*i/(points.length-1))*60000));if(d<bestDiff){bestDiff=d;best=k;}});
+    w.hourly.time.forEach((t,k)=>{const d=Math.abs(new Date(t).getTime()-dep.getTime()-((getTripMinutes()*i/(points.length-1))*60000));if(d<bestDiff){bestDiff=d;best=k;}});
     result.push({
       pct:w.hourly.precipitation_probability[best]??0,
       precip:w.hourly.precipitation[best]??0,
@@ -94,8 +86,7 @@ function weatherIcon(code,p){
 }
 function timeAt(i){
   const base=$("departure").value.split(":").map(Number);
-  const [year,month,day]=$("travelDate").value.split("-").map(Number);
-  const d=new Date(year,month-1,day,base[0],base[1]+Math.round(USER_MINUTES*i/(forecasts.length-1)),0,0);
+  const d=new Date();d.setHours(base[0],base[1]+Math.round(getTripMinutes()*i/(forecasts.length-1)),0,0);
   return d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 }
 
@@ -113,7 +104,6 @@ function renderForecast(){
     <div class="detail">${Math.round(x.temp)}°C<br>${Math.round(x.wind)} km/h</div>
   </div>`).join("");
   $("recommendation").textContent=max>=70?"Evite este horário":max>=50?"Leve capa de chuva":"Pode sair sem preocupação com chuva";
-  $("riskSummary").textContent="Risco de chuva: "+riskLabel(max)+" (até "+max+"% no trajeto)";
   $("bestTime").textContent="Previsão baseada no horário escolhido e nos pontos do trajeto.";
   $("updated").textContent="Atualizado "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 }
@@ -131,47 +121,35 @@ function renderMap(route){
     L.polyline([a,b],{color:risk>=70?"#ed4c4c":risk>=50?"#f27822":risk>=25?"#f0ad18":"#19b976",weight:6,opacity:.9}).addTo(routeLayer);
   }
   const start=coords[0],end=coords[coords.length-1];
-  const {origin,destination}=routeAddresses();
-  markers.push(L.marker(start).addTo(map).bindPopup("<b>Saída</b><br>"+esc(origin)));
-  markers.push(L.marker(end).addTo(map).bindPopup("<b>Chegada</b><br>"+esc(destination)));
+  markers.push(L.marker(start).addTo(map).bindPopup("<b>Saída</b><br>"+esc(originAddress)));
+  markers.push(L.marker(end).addTo(map).bindPopup("<b>Chegada</b><br>"+esc(destinationAddress)));
   map.fitBounds(L.latLngBounds(coords),{padding:[20,20]});
   $("mapStatus").textContent=(route.distance/1000).toFixed(1)+" km";
 }
 
 async function load(){
   try{
-    const {origin,destination}=routeAddresses();
-    if(!origin||!destination) throw new Error("Informe os endereços de saída e chegada.");
-    $("refresh").disabled=true;$("routeUpdate").disabled=true;$("refresh").textContent="Consultando…";$("routeUpdate").textContent="Calculando trajeto…";
-    const [a,b]=await Promise.all([geocode(origin),geocode(destination)]);
+    $("refresh").disabled=true;$("refresh").textContent="Consultando…";
+    const [a,b]=await Promise.all([geocode(originAddress),geocode(destinationAddress)]);
     const route=await getRoute(a,b);
     $("distance").textContent=(route.distance/1000).toFixed(1)+" km";
     routePoints=sampleLine(route.geometry.coordinates,7);
-    forecasts=await getWeather(routePoints,$("travelDate").value+"T"+$("departure").value);
+    forecasts=await getWeather(routePoints,$("departure").value);
     renderForecast();renderMap(route);
-    localStorage.setItem("chuva-no-pedal-addresses",JSON.stringify({origin,destination}));
-    toast("Previsão e trajeto atualizados.");
+    toast("Previsão real atualizada.");
   }catch(e){
     console.error(e);toast(e.message||"Não foi possível atualizar.");
     $("timeline").innerHTML=`<div class="loading">Erro ao atualizar. Verifique sua conexão e tente novamente.</div>`;
-  }finally{$("refresh").disabled=false;$("routeUpdate").disabled=false;$("refresh").textContent="↻ Atualizar";$("routeUpdate").textContent="Atualizar trajeto";}
+  }finally{$("refresh").disabled=false;$("refresh").textContent="↻ Atualizar";}
 }
 
 $("refresh").addEventListener("click",load);
-$("routeUpdate").addEventListener("click",load);
-$("origin").addEventListener("keydown",e=>{if(e.key==="Enter") load()});
-$("destination").addEventListener("keydown",e=>{if(e.key==="Enter") load()});
+$("tripDuration").addEventListener("change",()=>{updateRouteUI();load();});
+$("swapRoute").addEventListener("click",()=>{const t=originAddress;originAddress=destinationAddress;destinationAddress=t;updateAddressUI();updateRouteUI();load();toast("Percurso invertido para a volta.");});
 $("departure").addEventListener("change",load);
-$("travelDate").addEventListener("change",load);
 $("mapNav").addEventListener("click",()=>document.querySelector(".map-card").scrollIntoView({behavior:"smooth"}));
 $("bestNav").addEventListener("click",()=>toast("Na V2, o horário escolhido é avaliado; a busca automática de melhor janela será a próxima evolução."));
 $("reloadNav").addEventListener("click",load);
-$("settingsBtn").addEventListener("click",()=>$("origin").focus());
-const today=new Date();
-const isoDate=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
-const lastForecastDay=new Date(today);lastForecastDay.setDate(today.getDate()+15);
-$("travelDate").min=isoDate(today);
-$("travelDate").max=isoDate(lastForecastDay);
-$("travelDate").value=isoDate(today);
-restoreAddresses();
+$("settingsBtn").addEventListener("click",()=>toast("Configurações personalizadas entram na próxima versão."));
+updateAddressUI();updateRouteUI();
 load();

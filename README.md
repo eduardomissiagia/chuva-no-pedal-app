@@ -3,17 +3,13 @@
 V2 da Web App/PWA com previsão meteorológica real ao longo do trajeto.
 
 ## O que entrou na V2
-- Geocodificação dos dois endereços, incluindo ruas e números, por OpenStreetMap/Nominatim.
+- Geocodificação dos dois endereços.
 - Cálculo de rota usando dados do OpenStreetMap/OSRM.
 - Previsão real do Open-Meteo para vários pontos ao longo da rota.
 - Probabilidade de precipitação, precipitação, chuva, temperatura e vento.
 - Risco geral e recomendação.
 - Mapa com o trajeto colorido por risco.
 - Atualização ao mudar o horário de saída.
-- Seleção de data e horário de saída para a previsão.
-- Recomendação exibida no topo da tela.
-- Resumo do risco de chuva no cartão de recomendação.
-- Campos editáveis para endereço de saída e chegada, com salvamento local dos últimos endereços usados.
 - PWA preparada para "Adicionar à tela inicial".
 
 ## APIs usadas
@@ -37,3 +33,9 @@ Depois acesse:
 `http://localhost:8080`
 
 Para instalar no Android, publique em HTTPS, abra no Chrome e use "Adicionar à tela inicial".
+
+
+## V2.2
+- Tempo do trajeto preenchido pelo usuário.
+- Botão “Trocar percurso” para inverter saída e chegada.
+- Geocodificação atualizada para melhorar endereços com número.
