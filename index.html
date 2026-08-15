@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2745">
+<meta name="description" content="Chuva no Pedal — previsão real de chuva no trajeto de bicicleta.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .address-field{flex:1;min-width:0}.address-field label{display:block}
+  .address-field input{width:100%;background:#173858;color:#fff;border:1px solid #294b6d;border-radius:9px;padding:9px 10px;font:600 13px inherit}
+  .address-field input::placeholder{color:#91a7bb;font-weight:400}.address-field input:focus{outline:2px solid #28a5ff;border-color:#28a5ff}
+  .route-update{width:100%;margin-top:14px;border:1px solid #3b86c7;border-radius:10px;padding:10px;background:#185f9e;color:#fff;font-weight:700;font-size:12px}.route-update:disabled{opacity:.65}
+  .route-card .stats{margin-top:11px}
+</style>
+<title>Chuva no Pedal — V2</title>
+</head>
+<body>
+<main class="app">
+<header class="topbar">
+  <div class="brand"><div class="bike">🚴</div><div><h1>CHUVA NO PEDAL</h1><p>Previsão real no seu trajeto</p></div></div>
+  <button class="icon-btn" id="settingsBtn" aria-label="Configurações">⚙️</button>
+</header>
+
+<section class="recommendation card top-recommendation">
+  <span class="rec-icon" id="recIcon">☂</span>
+  <div><small>RECOMENDAÇÃO</small><strong id="recommendation">Calculando…</strong><span id="riskSummary">Risco de chuva: calculando…</span><span id="bestTime">—</span></div>
+</section>
+
+<section class="route-card card">
+  <div class="route-point"><span class="pin home">⌂</span><div class="address-field"><label for="origin"><small>SAÍDA</small></label><input id="origin" type="text" value="Rua Salvador Simões, 1213, São Paulo, SP" placeholder="Rua, número, cidade e estado" autocomplete="street-address" required></div></div>
+  <div class="route-line"></div>
+  <div class="route-point"><span class="pin work">▦</span><div class="address-field"><label for="destination"><small>CHEGADA</small></label><input id="destination" type="text" value="Av. Juscelino Kubitschek, 1400, São Paulo, SP" placeholder="Rua, número, cidade e estado" autocomplete="street-address" required></div></div>
+  <button class="route-update" id="routeUpdate" type="button">Atualizar trajeto</button>
+  <div class="stats"><div><span>◷</span><b id="duration">30 min</b><small>Seu tempo</small></div><div><span>↗</span><b id="distance">—</b><small>Distância</small></div></div>
+</section>
+
+<section class="controls">
+  <label for="travelDate">DATA E HORÁRIO DE SAÍDA</label>
+  <div class="departure-row">
+    <input id="travelDate" type="date" aria-label="Data de saída">
+    <input id="departure" type="time" value="07:30">
+    <button id="refresh">↻ Atualizar</button>
+  </div>
+</section>
+
+<section class="risk card">
+  <div class="risk-head"><small>RISCO DE CHUVA NO TRAJETO</small><b id="riskLabel">Calculando…</b></div>
+  <div class="risk-main"><div class="weather-icon" id="weatherIcon">⏳</div><div><strong id="riskPct">—</strong><span id="riskSub">consultando previsão</span></div><p id="riskText">Aguarde enquanto calculamos a previsão ao longo da rota.</p></div>
+</section>
+
+<section class="card forecast">
+  <div class="section-title"><h2>PREVISÃO AO LONGO DO TRAJETO</h2><span id="updated">—</span></div>
+  <div id="timeline"><div class="loading">Consultando rota e previsão meteorológica…</div></div>
+</section>
+
+<section class="card map-card">
+  <div class="section-title"><h2>MAPA DO TRAJETO</h2><span id="mapStatus">—</span></div>
+  <div id="map"></div>
+  <div class="legend"><span><i class="low"></i>Baixo</span><span><i class="med"></i>Moderado</span><span><i class="high"></i>Alto</span><span><i class="vhigh"></i>Muito alto</span></div>
+</section>
+
+<footer>
+  <span>Clima: Open-Meteo</span> · <span>Mapa/rota: OpenStreetMap + OSRM</span>
+</footer>
+
+<nav class="nav"><button class="active">☁<span>Previsão</span></button><button id="mapNav">⌖<span>Mapa</span></button><button id="bestNav">◷<span>Melhor horário</span></button><button id="reloadNav">↻<span>Atualizar</span></button></nav>
+</main>
+<div id="toast" class="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="app.js"></script>
+</body>
+</html>
